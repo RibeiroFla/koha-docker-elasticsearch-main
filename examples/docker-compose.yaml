@@ -1,0 +1,86 @@
+version: "3.9"
+
+services:
+  koha:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    ports:
+      - 8000:8000
+      - 8001:8001
+    networks:
+      - koha
+    cap_add:
+      - DAC_READ_SEARCH
+      - SYS_NICE
+    environment:
+      MYSQL_SERVER: db
+      MYSQL_USER: koha_teolib
+      MYSQL_PASSWORD: example
+      DB_NAME: koha_teolib
+      MEMCACHED_SERVERS: memcached:11211
+      MB_HOST: rabbitmq
+      USE_ELASTICSEARCH: true
+      ELASTICSEARCH_HOST: elasticsearch:9200
+      OVERRIDE_SYSPREF_SearchEngine: Elasticsearch
+    depends_on:
+      - db
+      - rabbitmq
+      - memcached
+      - elasticsearch
+
+  rabbitmq:
+    image: docker.io/rabbitmq:3
+    volumes:
+      - ./rabbitmq_plugins:/etc/rabbitmq/enabled_plugins
+    networks:
+      - koha
+
+  db:
+    image: docker.io/mariadb:11
+    volumes:
+      - mariadb-koha:/var/lib/mysql
+    environment:
+      MARIADB_ROOT_PASSWORD: example
+      MARIADB_DATABASE: koha_teolib
+      MARIADB_USER: koha_teolib
+      MARIADB_PASSWORD: example
+    networks:
+      - koha
+
+  memcached:
+    image: docker.io/memcached
+    networks:
+      - koha
+
+  elasticsearch:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: koha-elasticsearch-1
+    environment:
+      - discovery.type=single-node
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+      - bootstrap.memory_lock=true
+      - node.name=Debian 12
+      - xpack.security.enabled=false
+      - action.auto_create_index=.monitoring*,.watches,.triggered_watches,.watcher-history*,.ml*
+      - xpack.ml.enabled=false
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    ports:
+      - "9201:9200"
+    networks:
+      - koha
+
+volumes:
+  mariadb-koha:
+  elasticsearch_data:
+    driver: local
+
+networks:
+  koha:
